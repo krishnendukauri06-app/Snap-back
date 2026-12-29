@@ -1,0 +1,1690 @@
+﻿```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Snap-Back — Tape Measure Climber</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #181310;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+    .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .hud-glass {
+      background: rgba(24, 19, 16, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+    }
+    .btn-game {
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    .btn-game:active {
+      transform: scale(0.93);
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden text-amber-50">
+
+  <!-- Main Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Compact Top HUD -->
+  <div class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-start justify-between p-2.5 sm:p-4 gap-2">
+    <!-- Left Stats: Level, Height, Timer, Falls -->
+    <div class="hud-glass pointer-events-auto flex flex-wrap items-center gap-2 sm:gap-3.5 rounded-2xl px-3 py-1.5 sm:py-2 shadow-xl">
+      <div class="flex flex-col">
+        <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold">Level</span>
+        <span id="hudLevel" class="font-display text-sm sm:text-base font-bold text-emerald-400 leading-tight">LVL 1/5</span>
+      </div>
+      <div class="h-6 w-px bg-amber-200/15 hidden sm:block"></div>
+      <div class="flex flex-col">
+        <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold">Height</span>
+        <span id="hudHeight" class="font-display text-sm sm:text-base font-bold text-amber-400 leading-tight">0.0m <span class="text-[11px] text-amber-200/60">/ 30m</span></span>
+      </div>
+      <div class="h-6 w-px bg-amber-200/15 hidden sm:block"></div>
+      <div class="flex flex-col">
+        <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold">Time</span>
+        <span id="hudTime" class="font-display text-sm sm:text-base font-bold text-white leading-tight">00:00.0</span>
+      </div>
+      <div class="h-6 w-px bg-amber-200/15 hidden sm:block"></div>
+      <div class="flex flex-col">
+        <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold">Falls</span>
+        <span id="hudFalls" class="font-display text-sm sm:text-base font-bold text-rose-400 leading-tight">0</span>
+      </div>
+    </div>
+
+    <!-- Right Controls: Sound Toggle, Respawn (R), New Climb -->
+    <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+      <button id="btnMute" title="Toggle Sound" class="hud-glass btn-game flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-amber-300 hover:bg-amber-400/20 shadow-lg">
+        <svg id="iconSoundOn" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+        <svg id="iconSoundOff" class="h-5 w-5 hidden text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+        </svg>
+      </button>
+      <button id="btnRespawn" title="Respawn Current Level (R)" class="hud-glass btn-game flex h-9 sm:h-10 px-2.5 sm:px-3 items-center justify-center gap-1 rounded-xl text-xs sm:text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 shadow-lg">
+        <span>↺</span>
+        <span class="hidden sm:inline">Respawn (R)</span>
+      </button>
+      <button id="btnRestart" title="Restart from Level 1" class="hud-glass btn-game flex h-9 sm:h-10 px-2.5 sm:px-3 items-center justify-center gap-1 rounded-xl text-xs sm:text-sm font-semibold text-amber-200 hover:bg-amber-400/20 shadow-lg">
+        <span>New</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Right-Side Vertical Progress Bar with 5 Level Markers -->
+  <div class="pointer-events-none fixed right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-1">
+    <span class="text-[9px] font-bold text-amber-300 drop-shadow">TOP</span>
+    <div class="relative h-44 sm:h-56 w-3 rounded-full bg-black/55 border border-amber-400/35 overflow-hidden shadow-inner">
+      <div id="progressFill" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-amber-500 via-yellow-400 to-amber-200 rounded-full transition-all duration-100" style="height: 0%;"></div>
+      <!-- 5 Level Dividers (20%, 40%, 60%, 80%) -->
+      <div class="absolute left-0 right-0 h-px bg-white/35" style="bottom: 20%;"></div>
+      <div class="absolute left-0 right-0 h-px bg-white/35" style="bottom: 40%;"></div>
+      <div class="absolute left-0 right-0 h-px bg-white/35" style="bottom: 60%;"></div>
+      <div class="absolute left-0 right-0 h-px bg-white/35" style="bottom: 80%;"></div>
+      <!-- Best Height Marker -->
+      <div id="bestHeightMark" class="absolute left-0 right-0 h-0.5 bg-emerald-400 shadow-[0_0_6px_#34d399]" style="bottom: 0%; display: none;"></div>
+    </div>
+    <span class="text-[9px] font-bold text-amber-200/60">0m</span>
+  </div>
+
+  <!-- Compact Control Hint (Fades out once climbing) -->
+  <div id="controlHint" class="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-lg text-center transition-opacity duration-700">
+    <div class="hud-glass inline-block rounded-full px-4 py-2 text-xs sm:text-sm font-medium text-amber-100 shadow-xl">
+      <span class="text-amber-400 font-bold">Drag</span> to push off surfaces • <span class="text-amber-400 font-bold">Hook</span> ledges &amp; pegs, then release to snap up!
+    </div>
+  </div>
+
+  <!-- Level Up / Out-of-Bounds Toast Banner -->
+  <div id="levelToast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-all duration-300 scale-95">
+    <div class="hud-glass rounded-2xl px-5 py-2.5 text-center shadow-2xl border border-amber-400/50">
+      <div id="levelToastTitle" class="font-display text-sm sm:text-base font-bold tracking-wide text-emerald-300">LEVEL 2 REACHED!</div>
+      <div id="levelToastSub" class="text-[11px] sm:text-xs text-amber-100/80 font-medium">Toolbox Tier</div>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="startModal" class="fixed inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="hud-glass w-full max-w-md rounded-3xl p-6 sm:p-7 text-center shadow-2xl border-2 border-amber-400/60">
+      <div class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-300 to-amber-500 text-3xl shadow-lg shadow-amber-500/30">
+        📏
+      </div>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-amber-300 tracking-tight">SNAP-BACK</h1>
+      <p class="mt-1 text-xs sm:text-sm text-amber-100/80 font-medium">Climb 30m up the messy workshop to the Top Shelf!</p>
+
+      <div class="mt-5 space-y-2.5 text-left text-xs sm:text-sm bg-black/35 rounded-2xl p-4 border border-amber-400/20">
+        <div class="flex items-start gap-2.5">
+          <span class="text-amber-400 font-bold">1.</span>
+          <span><b>Drag anywhere</b> to aim and extend your steel tape blade. Push into floors, shelves, and walls to pole-vault upward.</span>
+        </div>
+        <div class="flex items-start gap-2.5">
+          <span class="text-emerald-400 font-bold">2.</span>
+          <span><b>Hook &amp; Snap-Reel:</b> Touch ledge corners or brass pegs with the silver tip to latch on, then release (or pull back) to zip up!</span>
+        </div>
+        <div class="flex items-start gap-2.5">
+          <span class="text-rose-400 font-bold">3.</span>
+          <span><b>Watch the Stress:</b> Pushing past 65% blade length builds buckle stress. Over-extending causes a <b>KINK!</b> Going off-screen respawns you at your current level.</span>
+        </div>
+      </div>
+
+      <button id="btnStartGame" class="btn-game mt-6 w-full rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 py-3.5 font-display text-lg font-bold text-stone-950 shadow-lg shadow-amber-500/30 hover:from-amber-300 hover:to-yellow-400">
+        START CLIMBING
+      </button>
+    </div>
+  </div>
+
+  <!-- Victory Modal -->
+  <div id="victoryModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="hud-glass w-full max-w-md rounded-3xl p-6 sm:p-8 text-center shadow-2xl border-2 border-amber-400/60">
+      <div class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-500 text-3xl shadow-lg shadow-amber-500/30">
+        🏆
+      </div>
+      <h2 class="font-display text-3xl sm:text-4xl font-bold text-amber-300 tracking-tight">TOP SHELF!</h2>
+      <p class="mt-1 text-sm text-amber-100/80">You conquered all 5 workshop levels without losing your tape!</p>
+
+      <div class="mt-6 grid grid-cols-3 gap-2.5">
+        <div class="rounded-2xl bg-black/40 p-3 border border-amber-400/20">
+          <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-semibold">Time</div>
+          <div id="winTime" class="font-display text-lg font-bold text-white mt-0.5">00:00.0</div>
+        </div>
+        <div class="rounded-2xl bg-black/40 p-3 border border-amber-400/20">
+          <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-semibold">Falls</div>
+          <div id="winFalls" class="font-display text-lg font-bold text-rose-400 mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl bg-black/40 p-3 border border-amber-400/20">
+          <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-semibold">Best Time</div>
+          <div id="winBest" class="font-display text-lg font-bold text-emerald-400 mt-0.5">--:--.-</div>
+        </div>
+      </div>
+
+      <button id="btnPlayAgain" class="btn-game mt-6 w-full rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 py-3.5 font-display text-lg font-bold text-stone-950 shadow-lg shadow-amber-500/30 hover:from-amber-300 hover:to-yellow-400">
+        Play Again (Speedrun)
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. CANVAS & DOM REFERENCES
+      // =========================================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const hudLevel = document.getElementById('hudLevel');
+      const hudHeight = document.getElementById('hudHeight');
+      const hudTime = document.getElementById('hudTime');
+      const hudFalls = document.getElementById('hudFalls');
+      const progressFill = document.getElementById('progressFill');
+      const bestHeightMark = document.getElementById('bestHeightMark');
+      const controlHint = document.getElementById('controlHint');
+      const levelToast = document.getElementById('levelToast');
+      const levelToastTitle = document.getElementById('levelToastTitle');
+      const levelToastSub = document.getElementById('levelToastSub');
+
+      const btnMute = document.getElementById('btnMute');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+      const btnRespawn = document.getElementById('btnRespawn');
+      const btnRestart = document.getElementById('btnRestart');
+      const startModal = document.getElementById('startModal');
+      const btnStartGame = document.getElementById('btnStartGame');
+      const victoryModal = document.getElementById('victoryModal');
+      const winTime = document.getElementById('winTime');
+      const winFalls = document.getElementById('winFalls');
+      const winBest = document.getElementById('winBest');
+      const btnPlayAgain = document.getElementById('btnPlayAgain');
+
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 2. RICH PROCEDURAL WEB AUDIO API SOUND ENGINE
+      // =========================================================================
+      const Sound = {
+        ctx: null,
+        muted: false,
+        lastCreakAt: 0,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        // 1. Tape Extend Ratchet: crisp mechanical clicking ticks
+        playTick(ratio = 0) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(920 + ratio * 380, now);
+          osc.frequency.exponentialRampToValueAtTime(280, now + 0.022);
+          gain.gain.setValueAtTime(0.065, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.026);
+        },
+        // 2. Hook Latch Clink: bright metallic 'tink!'
+        playClink() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [1760, 2637].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.045);
+            gain.gain.setValueAtTime(i === 0 ? 0.14 : 0.07, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          });
+        },
+        // 3. Tape Retract Zing: rapid rising metallic 'zzzip-clack!'
+        playZing() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          // Rising metallic zip
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(1180, now + 0.11);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.13);
+
+          // End-hook clack against casing
+          const clack = this.ctx.createOscillator();
+          const cGain = this.ctx.createGain();
+          clack.type = 'square';
+          clack.frequency.setValueAtTime(520, now + 0.1);
+          clack.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+          cGain.gain.setValueAtTime(0.09, now + 0.1);
+          cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+          clack.connect(cGain);
+          cGain.connect(this.ctx.destination);
+          clack.start(now + 0.1);
+          clack.stop(now + 0.15);
+        },
+        // 4. Stress Creak: subtle metallic strain/vibration buzz in orange/red zone
+        playStressCreak(stress = 0.5) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastCreakAt < 0.16) return;
+          this.lastCreakAt = now;
+
+          const osc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150 + stress * 110, now);
+          osc.frequency.linearRampToValueAtTime(120 + stress * 140, now + 0.12);
+
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(680 + stress * 450, now);
+          filter.Q.setValueAtTime(5, now);
+
+          gain.gain.setValueAtTime(0.045 + stress * 0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        },
+        // 5. Kink / Buckle Twang: metallic spring 'BOING-SNAP!'
+        playKinkTwang() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(105, now + 0.24);
+          osc.frequency.exponentialRampToValueAtTime(210, now + 0.32);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        },
+        // 6. Surface Impact Thuds: warm wood thump vs. metallic clank
+        playImpact(surfaceType = 'wood', intensity = 0.5) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const isMetal = surfaceType === 'toolbox' || surfaceType === 'paint' || surfaceType === 'shelf';
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          if (isMetal) {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(360 + intensity * 120, now);
+            osc.frequency.exponentialRampToValueAtTime(115, now + 0.12);
+          } else {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(135, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+          }
+          gain.gain.setValueAtTime(Math.min(0.24, 0.06 + intensity * 0.16), now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        },
+        // 7. Level-Up Chime: ascending harmonic arpeggio
+        playLevelUp() {
+          if (this.muted || !this.ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, i) => {
+            const now = this.ctx.currentTime + i * 0.075;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.29);
+          });
+        },
+        // 8. Out-of-Screen Respawn Whoosh: downward pitch slide + pop
+        playRespawn() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(540, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+
+          const pop = this.ctx.createOscillator();
+          const pGain = this.ctx.createGain();
+          pop.type = 'triangle';
+          pop.frequency.setValueAtTime(240, now + 0.15);
+          pop.frequency.exponentialRampToValueAtTime(620, now + 0.21);
+          pGain.gain.setValueAtTime(0.12, now + 0.15);
+          pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+          pop.connect(pGain);
+          pGain.connect(this.ctx.destination);
+          pop.start(now + 0.15);
+          pop.stop(now + 0.24);
+        },
+        // 9. Victory Fanfare: celebratory major-chord fanfare
+        playVictory() {
+          if (this.muted || !this.ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5];
+          notes.forEach((freq, i) => {
+            const now = this.ctx.currentTime + i * 0.1;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.42);
+          });
+        }
+      };
+
+      btnMute.addEventListener('click', () => {
+        Sound.muted = !Sound.muted;
+        iconSoundOn.classList.toggle('hidden', Sound.muted);
+        iconSoundOff.classList.toggle('hidden', !Sound.muted);
+      });
+
+      // =========================================================================
+      // 3. LOCAL STORAGE (BEST HEIGHT & BEST TIME)
+      // =========================================================================
+      const STORAGE_KEY_HEIGHT = 'snapback_best_height_v2';
+      const STORAGE_KEY_TIME = 'snapback_best_time_v2';
+
+      let bestHeightMeters = parseFloat(localStorage.getItem(STORAGE_KEY_HEIGHT) || '0') || 0;
+      let bestTimeSec = parseFloat(localStorage.getItem(STORAGE_KEY_TIME) || '0') || 0;
+
+      function formatTime(sec) {
+        const mins = Math.floor(sec / 60);
+        const rem = sec % 60;
+        const whole = Math.floor(rem);
+        const tenths = Math.floor((rem - whole) * 10);
+        return `${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenths}`;
+      }
+
+      // =========================================================================
+      // 4. WORLD & 5 HANDCRAFTED WORKSHOP LEVELS (0m - 30m)
+      // =========================================================================
+      const WORLD_W = 720;
+      const SUMMIT_Y = -3000;
+      const PIXELS_PER_METER = 100;
+
+      const LEVELS = {
+        1: { name: 'Workshop Floor',         startY: 0,     spawnX: 360, spawnY: -25 },
+        2: { name: 'Toolbox Tier',           startY: -600,  spawnX: 285, spawnY: -625 },
+        3: { name: 'Paint Can Shelves',      startY: -1200, spawnX: 210, spawnY: -1225 },
+        4: { name: 'Brass Pegboard Wall',    startY: -1800, spawnX: 375, spawnY: -1825 },
+        5: { name: 'Upper Racks & Top Shelf',startY: -2400, spawnX: 550, spawnY: -2425 }
+      };
+      const TOTAL_LEVELS = 5;
+
+      // Platform types: 'wood', 'crate', 'toolbox', 'paint', 'shelf', 'finish'
+      const platforms = [
+        // --- LEVEL 1: WORKSHOP FLOOR (0m - 6m) ---
+        { x: 0,   y: 0,    w: WORLD_W, h: 64, type: 'wood' },
+        { x: 105, y: -100, w: 185, h: 24, type: 'wood' },
+        { x: 350, y: -205, w: 185, h: 24, type: 'wood' },
+        { x: 145, y: -320, w: 175, h: 24, type: 'crate' },
+        { x: 380, y: -440, w: 170, h: 24, type: 'wood' },
+
+        // --- LEVEL 2: TOOLBOX TIER (6m - 12m) ---
+        { x: 190, y: -600, w: 190, h: 28, type: 'toolbox' },
+        { x: 445, y: -715, w: 160, h: 28, type: 'toolbox' },
+        { x: 225, y: -835, w: 155, h: 24, type: 'crate' },
+        { x: 455, y: -955, w: 155, h: 28, type: 'toolbox' },
+        { x: 175, y: -1075,w: 165, h: 24, type: 'wood' },
+
+        // --- LEVEL 3: PAINT CAN SHELVES (12m - 18m) ---
+        { x: 135, y: -1200,w: 155, h: 26, type: 'paint' },
+        { x: 365, y: -1325,w: 145, h: 22, type: 'shelf' },
+        { x: 515, y: -1450,w: 135, h: 26, type: 'paint' },
+        { x: 275, y: -1575,w: 145, h: 22, type: 'shelf' },
+        { x: 95,  y: -1695,w: 145, h: 26, type: 'paint' },
+
+        // --- LEVEL 4: BRASS PEGBOARD WALL (18m - 24m) ---
+        { x: 305, y: -1800,w: 145, h: 22, type: 'shelf' },
+        { x: 510, y: -1940,w: 125, h: 22, type: 'shelf' },
+        { x: 265, y: -2075,w: 125, h: 22, type: 'shelf' },
+        { x: 95,  y: -2210,w: 130, h: 22, type: 'shelf' },
+        { x: 315, y: -2320,w: 130, h: 22, type: 'shelf' },
+
+        // --- LEVEL 5: UPPER RACKS & TOP SHELF (24m - 30m) ---
+        { x: 485, y: -2400,w: 135, h: 22, type: 'shelf' },
+        { x: 265, y: -2535,w: 130, h: 26, type: 'toolbox' },
+        { x: 105, y: -2670,w: 125, h: 22, type: 'shelf' },
+        { x: 320, y: -2810,w: 130, h: 22, type: 'shelf' },
+
+        // --- TOP SHELF FINISH LINE (30.0m) ---
+        { x: 170, y: SUMMIT_Y, w: 380, h: 32, type: 'finish' }
+      ];
+
+      // Brass pegboard pegs for hooking & snap-reeling
+      const pegs = [
+        { x: 320, y: -260, r: 10 },
+        { x: 340, y: -520, r: 10 },
+        { x: 405, y: -660, r: 10 },
+        { x: 390, y: -780, r: 10 },
+        { x: 350, y: -900, r: 10 },
+        { x: 340, y: -1020, r: 10 },
+        { x: 295, y: -1140, r: 10 },
+        { x: 310, y: -1265, r: 10 },
+        { x: 485, y: -1390, r: 10 },
+        { x: 445, y: -1515, r: 10 },
+        { x: 255, y: -1635, r: 10 },
+        { x: 265, y: -1750, r: 10 },
+        { x: 465, y: -1875, r: 10 },
+        { x: 420, y: -2010, r: 10 },
+        { x: 235, y: -2145, r: 10 },
+        { x: 265, y: -2265, r: 10 },
+        { x: 455, y: -2365, r: 10 },
+        { x: 420, y: -2470, r: 10 },
+        { x: 240, y: -2605, r: 10 },
+        { x: 270, y: -2745, r: 10 },
+        { x: 360, y: -2910, r: 11 }
+      ];
+
+      // Ambient floating workshop dust motes
+      const dustMotes = [];
+      for (let i = 0; i < 45; i++) {
+        dustMotes.push({
+          x: Math.random() * WORLD_W,
+          y: -Math.random() * 3100,
+          r: 1.2 + Math.random() * 1.8,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -4 - Math.random() * 8,
+          alpha: 0.15 + Math.random() * 0.25
+        });
+      }
+
+      // =========================================================================
+      // 5. GAME STATE & PHYSICS CONSTANTS
+      // =========================================================================
+      const GRAVITY = 1300;
+      const MAX_TAPE_LEN = 168;
+      const SAFE_LEN_RATIO = 0.65;
+
+      const player = {
+        x: 360,
+        y: -25,
+        vx: 0,
+        vy: 0,
+        r: 23,
+        angle: 0,
+        grounded: false,
+        panicTimer: 0,
+        fallingFast: false
+      };
+
+      const tape = {
+        active: false,
+        aimAngle: -Math.PI / 2,
+        desiredLen: 0,
+        currentLen: 0,
+        tipX: 360,
+        tipY: -25,
+        contact: false,
+        hooked: false,
+        hookX: 0,
+        hookY: 0,
+        stress: 0,
+        kinkCooldown: 0,
+        lastTickBucket: 0
+      };
+
+      const pointer = {
+        down: false,
+        id: null,
+        screenX: 0,
+        screenY: 0
+      };
+
+      const camera = {
+        y: -220,
+        shake: 0
+      };
+
+      let gameActive = false;
+      let gameWon = false;
+      let currentLevel = 1;
+      let elapsedSec = 0;
+      let fallsCount = 0;
+      let particles = [];
+      let floatingTexts = [];
+      let confetti = [];
+      let toastTimeout = null;
+
+      // =========================================================================
+      // 6. HELPERS: TOAST, PARTICLES, RESPAWN & RESET
+      // =========================================================================
+      function showToast(title, subtitle = '', isWarning = false) {
+        levelToastTitle.textContent = title;
+        levelToastSub.textContent = subtitle;
+        levelToastTitle.className = `font-display text-sm sm:text-base font-bold tracking-wide ${isWarning ? 'text-rose-400' : 'text-emerald-300'}`;
+        levelToast.classList.remove('opacity-0', 'scale-95');
+        levelToast.classList.add('opacity-100', 'scale-100');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          levelToast.classList.add('opacity-0', 'scale-95');
+          levelToast.classList.remove('opacity-100', 'scale-100');
+        }, 2000);
+      }
+
+      function spawnParticles(x, y, color, count, speed = 160, size = 3.2) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const s = (0.3 + Math.random() * 0.7) * speed;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * s,
+            vy: Math.sin(a) * s - 30,
+            life: 0.35 + Math.random() * 0.35,
+            maxLife: 0.7,
+            color,
+            size: size * (0.6 + Math.random() * 0.7)
+          });
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color = '#fb923c') {
+        floatingTexts.push({ x, y, text, color, vy: -55, life: 0.9, maxLife: 0.9 });
+      }
+
+      function spawnConfetti() {
+        const colors = ['#facc15', '#fb923c', '#34d399', '#38bdf8', '#f472b6', '#ffffff'];
+        for (let i = 0; i < 95; i++) {
+          confetti.push({
+            x: player.x + (Math.random() - 0.5) * 320,
+            y: SUMMIT_Y - 40 - Math.random() * 140,
+            vx: (Math.random() - 0.5) * 260,
+            vy: -120 - Math.random() * 260,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 10,
+            w: 6 + Math.random() * 6,
+            h: 4 + Math.random() * 4,
+            color: colors[Math.floor(Math.random() * colors.length)]
+          });
+        }
+      }
+
+      function respawnAtCurrentLevel(reasonText = '') {
+        const lvl = LEVELS[currentLevel];
+
+        // 1. Retract tape & clear pointer/stress
+        tape.active = false;
+        tape.hooked = false;
+        tape.contact = false;
+        tape.currentLen = 0;
+        tape.desiredLen = 0;
+        tape.stress = 0;
+        tape.kinkCooldown = 0;
+        pointer.down = false;
+        pointer.id = null;
+
+        // 2. Zero velocity & place cleanly at current level spawn
+        player.x = lvl.spawnX;
+        player.y = lvl.spawnY;
+        player.vx = 0;
+        player.vy = 0;
+        player.angle = 0;
+        player.grounded = true;
+        player.panicTimer = 0;
+        player.fallingFast = false;
+
+        camera.y = player.y - viewH * 0.56;
+        camera.shake = 5;
+
+        // 3. Increment falls, play respawn sound & show toast
+        fallsCount++;
+        Sound.playRespawn();
+        spawnParticles(player.x, player.y, '#fb7185', 14, 150, 3.5);
+        showToast(
+          reasonText || `OUT OF BOUNDS — RESTARTING LEVEL ${currentLevel}`,
+          lvl.name,
+          true
+        );
+      }
+
+      function resetGame() {
+        currentLevel = 1;
+        player.x = LEVELS[1].spawnX;
+        player.y = LEVELS[1].spawnY;
+        player.vx = 0;
+        player.vy = 0;
+        player.angle = 0;
+        player.grounded = true;
+        player.panicTimer = 0;
+        player.fallingFast = false;
+
+        tape.active = false;
+        tape.desiredLen = 0;
+        tape.currentLen = 0;
+        tape.contact = false;
+        tape.hooked = false;
+        tape.stress = 0;
+        tape.kinkCooldown = 0;
+
+        camera.y = player.y - viewH * 0.56;
+        camera.shake = 0;
+
+        gameWon = false;
+        elapsedSec = 0;
+        fallsCount = 0;
+        particles = [];
+        floatingTexts = [];
+        confetti = [];
+
+        victoryModal.classList.add('hidden');
+        victoryModal.classList.remove('flex');
+        controlHint.style.opacity = '1';
+        updateHUD();
+      }
+
+      btnStartGame.addEventListener('click', () => {
+        Sound.init();
+        Sound.playLevelUp();
+        startModal.classList.add('hidden');
+        gameActive = true;
+      });
+
+      btnRespawn.addEventListener('click', () => {
+        if (!gameActive || gameWon) return;
+        Sound.init();
+        respawnAtCurrentLevel(`RESPAWNED AT LEVEL ${currentLevel}`);
+      });
+
+      btnRestart.addEventListener('click', () => {
+        Sound.init();
+        resetGame();
+      });
+
+      btnPlayAgain.addEventListener('click', () => {
+        Sound.init();
+        resetGame();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (!gameActive || gameWon) return;
+        if (e.key === 'r' || e.key === 'R') {
+          Sound.init();
+          respawnAtCurrentLevel(`RESPAWNED AT LEVEL ${currentLevel}`);
+        }
+      });
+
+      // =========================================================================
+      // 7. INPUT HANDLING (MOUSE + SINGLE-FINGER TOUCH)
+      // =========================================================================
+      function worldOffsetX() {
+        return (viewW - WORLD_W) / 2;
+      }
+
+      function screenToWorld(sx, sy) {
+        return { x: sx - worldOffsetX(), y: sy + camera.y };
+      }
+
+      function updateAimFromPointer() {
+        const w = screenToWorld(pointer.screenX, pointer.screenY);
+        const dx = w.x - player.x;
+        const dy = w.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          tape.aimAngle = Math.atan2(dy, dx);
+        }
+        tape.desiredLen = Math.min(MAX_TAPE_LEN, dist);
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!gameActive || gameWon) return;
+        Sound.init();
+        canvas.setPointerCapture(e.pointerId);
+        pointer.down = true;
+        pointer.id = e.pointerId;
+        pointer.screenX = e.clientX;
+        pointer.screenY = e.clientY;
+        updateAimFromPointer();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!pointer.down || e.pointerId !== pointer.id) return;
+        pointer.screenX = e.clientX;
+        pointer.screenY = e.clientY;
+        updateAimFromPointer();
+      });
+
+      function handlePointerUp(e) {
+        if (!pointer.down || e.pointerId !== pointer.id) return;
+        pointer.down = false;
+        pointer.id = null;
+
+        if (tape.hooked) {
+          triggerSnapReel();
+        } else if (tape.currentLen > 24) {
+          Sound.playZing();
+        }
+      }
+
+      canvas.addEventListener('pointerup', handlePointerUp);
+      canvas.addEventListener('pointercancel', handlePointerUp);
+
+      function triggerSnapReel() {
+        if (!tape.hooked) return;
+        const dx = tape.hookX - player.x;
+        const dy = tape.hookY - player.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const pullPower = Math.min(690, Math.max(365, dist * 4.45));
+        player.vx = (dx / dist) * pullPower * 0.85;
+        player.vy = Math.min((dy / dist) * pullPower - 160, -285);
+        player.grounded = false;
+
+        tape.hooked = false;
+        tape.desiredLen = 0;
+        tape.stress = 0;
+        Sound.playZing();
+        spawnParticles(tape.hookX, tape.hookY, '#fde047', 10, 145, 3);
+      }
+
+      // =========================================================================
+      // 8. RAYCAST & COLLISION RESOLUTION
+      // =========================================================================
+      function raycastTape(x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const totalDist = Math.hypot(dx, dy);
+        if (totalDist < 1) return null;
+
+        const steps = Math.ceil(totalDist / 4);
+        let prevX = x1;
+        let prevY = y1;
+
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const cx = x1 + dx * t;
+          const cy = y1 + dy * t;
+
+          // Side workshop walls
+          if (cx <= 6) return { x: 6, y: cy, dist: totalDist * t, hookable: false };
+          if (cx >= WORLD_W - 6) return { x: WORLD_W - 6, y: cy, dist: totalDist * t, hookable: false };
+
+          // Brass pegs (always hookable)
+          for (const peg of pegs) {
+            const pdx = cx - peg.x;
+            const pdy = cy - peg.y;
+            if (pdx * pdx + pdy * pdy <= (peg.r + 6) * (peg.r + 6)) {
+              return {
+                x: peg.x,
+                y: peg.y,
+                dist: totalDist * t,
+                hookable: true,
+                hookX: peg.x,
+                hookY: peg.y
+              };
+            }
+          }
+
+          // Platforms
+          for (const p of platforms) {
+            if (cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h) {
+              const nearTop = Math.abs(cy - p.y) < 14;
+              const isAbovePlayer = p.y < player.y + 10;
+              let hookable = false;
+              let hookX = cx;
+              let hookY = p.y;
+
+              if (nearTop && isAbovePlayer) {
+                hookable = true;
+                if (Math.abs(cx - p.x) < 22) hookX = p.x + 4;
+                else if (Math.abs(cx - (p.x + p.w)) < 22) hookX = p.x + p.w - 4;
+              }
+              return { x: cx, y: cy, dist: totalDist * t, hookable, hookX, hookY };
+            }
+          }
+          prevX = cx;
+          prevY = cy;
+        }
+        return null;
+      }
+
+      function resolvePlayerCollisions() {
+        player.grounded = false;
+
+        for (const p of platforms) {
+          const closestX = Math.max(p.x, Math.min(player.x, p.x + p.w));
+          const closestY = Math.max(p.y, Math.min(player.y, p.y + p.h));
+          const dx = player.x - closestX;
+          const dy = player.y - closestY;
+          const distSq = dx * dx + dy * dy;
+
+          if (distSq < player.r * player.r) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const overlap = player.r - dist;
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            player.x += nx * overlap;
+            player.y += ny * overlap;
+
+            const vn = player.vx * nx + player.vy * ny;
+            if (vn < 0) {
+              if (-vn > 230) {
+                const intensity = Math.min(1, (-vn - 230) / 520);
+                Sound.playImpact(p.type, intensity);
+                spawnParticles(player.x, player.y + player.r, '#d6b892', Math.floor(4 + intensity * 7), 110, 2.8);
+                if (intensity > 0.55) camera.shake = Math.max(camera.shake, intensity * 5.5);
+              }
+
+              const restitution = 0.12;
+              player.vx -= (1 + restitution) * vn * nx;
+              player.vy -= (1 + restitution) * vn * ny;
+
+              if (ny < -0.6) {
+                player.grounded = true;
+                player.vx *= 0.84;
+                if (p.type === 'finish' && !gameWon) {
+                  triggerVictory();
+                }
+              }
+            }
+          }
+        }
+
+        // Peg collisions
+        for (const peg of pegs) {
+          const dx = player.x - peg.x;
+          const dy = player.y - peg.y;
+          const minDist = player.r + peg.r;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < minDist * minDist) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const overlap = minDist - dist;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            player.x += nx * overlap;
+            player.y += ny * overlap;
+            const vn = player.vx * nx + player.vy * ny;
+            if (vn < 0) {
+              player.vx -= 1.15 * vn * nx;
+              player.vy -= 1.15 * vn * ny;
+              if (ny < -0.5) {
+                player.grounded = true;
+                player.vx *= 0.88;
+              }
+            }
+          }
+        }
+      }
+
+      function triggerVictory() {
+        gameWon = true;
+        tape.hooked = false;
+        tape.active = false;
+        pointer.down = false;
+        Sound.playVictory();
+        spawnConfetti();
+
+        if (bestTimeSec === 0 || elapsedSec < bestTimeSec) {
+          bestTimeSec = elapsedSec;
+          localStorage.setItem(STORAGE_KEY_TIME, bestTimeSec.toFixed(2));
+        }
+
+        winTime.textContent = formatTime(elapsedSec);
+        winFalls.textContent = String(fallsCount);
+        winBest.textContent = formatTime(bestTimeSec);
+
+        setTimeout(() => {
+          victoryModal.classList.remove('hidden');
+          victoryModal.classList.add('flex');
+        }, 550);
+      }
+
+      // =========================================================================
+      // 9. PHYSICS UPDATE LOOP
+      // =========================================================================
+      function update(dt) {
+        if (!gameActive) return;
+
+        if (!gameWon) {
+          elapsedSec += dt;
+        }
+
+        if (tape.kinkCooldown > 0) {
+          tape.kinkCooldown = Math.max(0, tape.kinkCooldown - dt);
+        }
+
+        if (pointer.down && !gameWon) {
+          updateAimFromPointer();
+        }
+
+        // Gravity
+        player.vy += GRAVITY * dt;
+
+        // Tape Blade Logic
+        tape.contact = false;
+        if (pointer.down && tape.kinkCooldown <= 0 && !gameWon) {
+          tape.active = true;
+
+          if (tape.hooked) {
+            tape.tipX = tape.hookX;
+            tape.tipY = tape.hookY;
+            const dx = tape.hookX - player.x;
+            const dy = tape.hookY - player.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            tape.currentLen = dist;
+            tape.aimAngle = Math.atan2(dy, dx);
+            tape.stress = Math.max(0, tape.stress - dt * 1.5);
+
+            if (dist > MAX_TAPE_LEN) {
+              const pull = (dist - MAX_TAPE_LEN) * 28;
+              player.vx += (dx / dist) * pull * dt * 12;
+              player.vy += (dy / dist) * pull * dt * 12;
+            }
+            if (tape.desiredLen < dist * 0.52 && dist > 38) {
+              triggerSnapReel();
+            }
+          } else {
+            const rate = 1120;
+            if (tape.currentLen < tape.desiredLen) {
+              tape.currentLen = Math.min(tape.desiredLen, tape.currentLen + rate * dt);
+            } else {
+              tape.currentLen = Math.max(tape.desiredLen, tape.currentLen - rate * dt);
+            }
+
+            // Crisp mechanical ratchet tick every 16px
+            const bucket = Math.floor(tape.currentLen / 16);
+            if (bucket !== tape.lastTickBucket) {
+              Sound.playTick(tape.currentLen / MAX_TAPE_LEN);
+              tape.lastTickBucket = bucket;
+            }
+
+            const targetX = player.x + Math.cos(tape.aimAngle) * tape.currentLen;
+            const targetY = player.y + Math.sin(tape.aimAngle) * tape.currentLen;
+            const hit = raycastTape(player.x, player.y, targetX, targetY);
+
+            if (hit) {
+              tape.contact = true;
+              tape.tipX = hit.x;
+              tape.tipY = hit.y;
+
+              if (hit.hookable && Math.sin(tape.aimAngle) < 0.15 && tape.currentLen > 32) {
+                tape.hooked = true;
+                tape.hookX = hit.hookX;
+                tape.hookY = hit.hookY;
+                tape.tipX = hit.hookX;
+                tape.tipY = hit.hookY;
+                Sound.playClink();
+                spawnParticles(hit.hookX, hit.hookY, '#fef08a', 9, 130, 2.6);
+              } else {
+                // Pole-vault / push force
+                const compression = Math.max(0, tape.desiredLen - hit.dist);
+                const pushDirX = -Math.cos(tape.aimAngle);
+                const pushDirY = -Math.sin(tape.aimAngle);
+                const force = Math.min(2650, 520 + compression * 26);
+
+                player.vx += pushDirX * force * dt;
+                player.vy += pushDirY * force * dt;
+                player.vx *= 0.96;
+                player.vy *= 0.96;
+
+                // Buckling / kinking stress past 65% length
+                const lenRatio = hit.dist / MAX_TAPE_LEN;
+                if (lenRatio > SAFE_LEN_RATIO) {
+                  const excess = (lenRatio - SAFE_LEN_RATIO) / (1 - SAFE_LEN_RATIO);
+                  tape.stress += (0.55 + excess * 1.45) * dt;
+                  if (tape.stress > 0.35) {
+                    Sound.playStressCreak(tape.stress);
+                  }
+                } else {
+                  tape.stress = Math.max(0, tape.stress - dt * 1.2);
+                }
+
+                // Trigger violent KINK! at 100% stress
+                if (tape.stress >= 1.0) {
+                  tape.stress = 0;
+                  tape.kinkCooldown = 0.45;
+                  tape.active = false;
+                  tape.currentLen = 0;
+                  tape.contact = false;
+                  Sound.playKinkTwang();
+                  camera.shake = 8;
+                  spawnParticles(
+                    (player.x + tape.tipX) * 0.5,
+                    (player.y + tape.tipY) * 0.5,
+                    '#fb923c', 16, 200, 3.5
+                  );
+                  spawnFloatingText(player.x, player.y - 34, 'KINK!', '#fb923c');
+                }
+              }
+            } else {
+              tape.tipX = targetX;
+              tape.tipY = targetY;
+              tape.stress = Math.max(0, tape.stress - dt * 1.8);
+            }
+          }
+        } else {
+          tape.active = false;
+          tape.hooked = false;
+          tape.currentLen = Math.max(0, tape.currentLen - 1450 * dt);
+          tape.tipX = player.x + Math.cos(tape.aimAngle) * tape.currentLen;
+          tape.tipY = player.y + Math.sin(tape.aimAngle) * tape.currentLen;
+          tape.stress = Math.max(0, tape.stress - dt * 2.2);
+        }
+
+        // Clamp speed
+        const maxSpeed = 880;
+        const speed = Math.hypot(player.vx, player.vy);
+        if (speed > maxSpeed) {
+          player.vx = (player.vx / speed) * maxSpeed;
+          player.vy = (player.vy / speed) * maxSpeed;
+        }
+
+        // Integrate position
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        // Smooth tilt
+        const targetAngle = Math.max(-0.35, Math.min(0.35, player.vx * 0.0007));
+        player.angle += (targetAngle - player.angle) * Math.min(1, dt * 10);
+
+        // Collisions
+        resolvePlayerCollisions();
+
+        // Automatic Level Progression (1 -> 5)
+        if (!gameWon && currentLevel < TOTAL_LEVELS) {
+          for (let lvlNum = currentLevel + 1; lvlNum <= TOTAL_LEVELS; lvlNum++) {
+            if (player.y + player.r <= LEVELS[lvlNum].startY + 4) {
+              currentLevel = lvlNum;
+              Sound.playLevelUp();
+              spawnParticles(player.x, player.y, '#34d399', 16, 170, 3.5);
+              showToast(`LEVEL ${currentLevel} REACHED!`, LEVELS[currentLevel].name, false);
+            }
+          }
+        }
+
+        // Out-of-Screen Level Respawn
+        if (!gameWon) {
+          const ox = worldOffsetX();
+          const screenX = ox + player.x;
+          const screenY = player.y - camera.y;
+          const outLeft = screenX < -player.r || player.x < -player.r;
+          const outRight = screenX > viewW + player.r || player.x > WORLD_W + player.r;
+          const outBottom = screenY > viewH + player.r;
+          const fellBelowLevel = currentLevel > 1 && player.y > LEVELS[currentLevel].startY + 260;
+
+          if (outLeft || outRight || outBottom || fellBelowLevel) {
+            respawnAtCurrentLevel(`OUT OF BOUNDS — RESTARTING LEVEL ${currentLevel}`);
+          }
+        }
+
+        // Panic face when falling fast
+        player.fallingFast = !player.grounded && player.vy > 360;
+        if (player.fallingFast) player.panicTimer = 0.25;
+        else if (player.panicTimer > 0) player.panicTimer -= dt;
+
+        // Smooth camera tracking
+        const targetCamY = player.y - viewH * 0.56;
+        camera.y += (targetCamY - camera.y) * Math.min(1, dt * 7.5);
+        if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
+
+        // Update dust motes
+        for (const m of dustMotes) {
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          if (m.x < 0) m.x = WORLD_W;
+          if (m.x > WORLD_W) m.x = 0;
+          if (m.y < -3150) m.y = 0;
+        }
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.vy += 420 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update floating texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // Update confetti
+        for (const c of confetti) {
+          c.vy += 260 * dt;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.rot += c.rotSpeed * dt;
+        }
+
+        updateHUD();
+      }
+
+      // =========================================================================
+      // 10. HUD UPDATES
+      // =========================================================================
+      function updateHUD() {
+        const currentMeters = Math.max(0, Math.min(30, (-player.y - player.r) / PIXELS_PER_METER));
+        if (currentMeters > bestHeightMeters) {
+          bestHeightMeters = currentMeters;
+          localStorage.setItem(STORAGE_KEY_HEIGHT, bestHeightMeters.toFixed(1));
+        }
+
+        hudLevel.textContent = `LVL ${currentLevel}/${TOTAL_LEVELS}`;
+        hudHeight.innerHTML = `${currentMeters.toFixed(1)}m <span class="text-[11px] text-amber-200/60">/ 30m</span>`;
+        hudTime.textContent = formatTime(elapsedSec);
+        hudFalls.textContent = String(fallsCount);
+
+        const pct = Math.max(0, Math.min(100, (currentMeters / 30) * 100));
+        progressFill.style.height = `${pct}%`;
+
+        if (bestHeightMeters > 0.5) {
+          bestHeightMark.style.display = 'block';
+          bestHeightMark.style.bottom = `${Math.min(100, (bestHeightMeters / 30) * 100)}%`;
+        }
+
+        if (currentMeters > 2.0) {
+          controlHint.style.opacity = '0';
+        }
+      }
+
+      // =========================================================================
+      // 11. RENDERING (WORKSHOP PEGBOARD, PLATFORMS, TAPE, CHARACTER)
+      // =========================================================================
+      function drawBackground(ox) {
+        ctx.fillStyle = '#14100d';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Warm workshop wall gradient
+        const grad = ctx.createLinearGradient(ox, 0, ox + WORLD_W, 0);
+        grad.addColorStop(0, '#2a2019');
+        grad.addColorStop(0.5, '#382c23');
+        grad.addColorStop(1, '#2a2019');
+        ctx.fillStyle = grad;
+        ctx.fillRect(ox, 0, WORLD_W, viewH);
+
+        // Soft warm overhead light cone
+        const lightGrad = ctx.createRadialGradient(ox + WORLD_W * 0.5, 0, 40, ox + WORLD_W * 0.5, viewH * 0.4, WORLD_W * 0.65);
+        lightGrad.addColorStop(0, 'rgba(254, 240, 138, 0.08)');
+        lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = lightGrad;
+        ctx.fillRect(ox, 0, WORLD_W, viewH);
+
+        // Pegboard grid holes (parallax)
+        const spacing = 40;
+        const startY = Math.floor((camera.y * 0.85) / spacing) * spacing;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        for (let wy = startY - spacing; wy < startY + viewH + spacing * 2; wy += spacing) {
+          const sy = wy - camera.y * 0.85;
+          for (let wx = 20; wx < WORLD_W; wx += spacing) {
+            ctx.beginPath();
+            ctx.arc(ox + wx, sy, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Ambient dust motes
+        for (const m of dustMotes) {
+          const sy = m.y - camera.y;
+          if (sy > -10 && sy < viewH + 10) {
+            ctx.fillStyle = `rgba(254, 243, 199, ${m.alpha})`;
+            ctx.beginPath();
+            ctx.arc(ox + m.x, sy, m.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Side wooden workshop beams
+        ctx.fillStyle = '#4a3525';
+        ctx.fillRect(ox - 14, 0, 14, viewH);
+        ctx.fillRect(ox + WORLD_W, 0, 14, viewH);
+        ctx.fillStyle = '#261910';
+        ctx.fillRect(ox - 3, 0, 3, viewH);
+        ctx.fillRect(ox + WORLD_W, 0, 3, viewH);
+
+        // Height markers every 5m
+        ctx.font = '700 12px Fredoka, sans-serif';
+        ctx.textAlign = 'left';
+        for (let m = 5; m <= 30; m += 5) {
+          const sy = -m * PIXELS_PER_METER - camera.y;
+          if (sy > -40 && sy < viewH + 40) {
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(ox + 16, sy);
+            ctx.lineTo(ox + WORLD_W - 16, sy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+            ctx.fillText(`${m}m`, ox + 18, sy - 6);
+          }
+        }
+
+        // Painted Level Banners on the wall
+        ctx.textAlign = 'right';
+        for (let lvlNum = 1; lvlNum <= TOTAL_LEVELS; lvlNum++) {
+          const lvl = LEVELS[lvlNum];
+          const sy = lvl.startY - camera.y;
+          if (sy > -40 && sy < viewH + 40) {
+            ctx.fillStyle = lvlNum === currentLevel ? 'rgba(52, 211, 153, 0.78)' : 'rgba(251, 191, 36, 0.34)';
+            ctx.fillText(`LVL ${lvlNum}: ${lvl.name.toUpperCase()}`, ox + WORLD_W - 18, sy - 8);
+          }
+        }
+      }
+
+      function drawPlatform(p, ox) {
+        const x = ox + p.x;
+        const y = p.y - camera.y;
+        if (y > viewH + 60 || y + p.h < -60) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath();
+        ctx.roundRect(x + 4, y + 6, p.w, p.h, 6);
+        ctx.fill();
+
+        if (p.type === 'wood' || p.type === 'crate') {
+          ctx.fillStyle = p.type === 'crate' ? '#b47d4b' : '#9a6b43';
+          ctx.beginPath();
+          ctx.roundRect(x, y, p.w, p.h, 5);
+          ctx.fill();
+          ctx.fillStyle = '#c99361';
+          ctx.fillRect(x + 2, y + 2, p.w - 4, 5);
+          ctx.strokeStyle = '#5c3c22';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (p.type === 'toolbox') {
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.roundRect(x, y, p.w, p.h, 5);
+          ctx.fill();
+          ctx.fillStyle = '#f87171';
+          ctx.fillRect(x + 3, y + 2, p.w - 6, 4);
+          ctx.fillStyle = '#e5e7eb';
+          ctx.fillRect(x + 18, y + 8, 12, 8);
+          ctx.fillRect(x + p.w - 30, y + 8, 12, 8);
+          ctx.strokeStyle = '#7f1d1d';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (p.type === 'paint') {
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.roundRect(x, y, p.w, p.h, 5);
+          ctx.fill();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(x + 2, y, p.w - 4, 6);
+          ctx.strokeStyle = '#0c4a6e';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (p.type === 'shelf') {
+          ctx.fillStyle = '#64748b';
+          ctx.beginPath();
+          ctx.roundRect(x, y, p.w, p.h, 4);
+          ctx.fill();
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(x + 2, y + 2, p.w - 4, 4);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (p.type === 'finish') {
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 18;
+          const g = ctx.createLinearGradient(x, y, x + p.w, y);
+          g.addColorStop(0, '#eab308');
+          g.addColorStop(0.5, '#fef08a');
+          g.addColorStop(1, '#eab308');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.roundRect(x, y, p.w, p.h, 8);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#854d0e';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.font = '700 18px Fredoka, sans-serif';
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.fillText('🏆 TOP SHELF — FINISH! 🏆', x + p.w / 2, y - 16);
+        }
+
+        // Subtle hook-highlight corners
+        if (p.y < 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.fillRect(x + 2, y + 1, 8, 3);
+          ctx.fillRect(x + p.w - 10, y + 1, 8, 3);
+        }
+        ctx.restore();
+      }
+
+      function drawPeg(peg, ox) {
+        const x = ox + peg.x;
+        const y = peg.y - camera.y;
+        if (y > viewH + 30 || y < -30) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.arc(x + 2, y + 3, peg.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const g = ctx.createRadialGradient(x - 3, y - 3, 2, x, y, peg.r);
+        g.addColorStop(0, '#fef08a');
+        g.addColorStop(0.6, '#d97706');
+        g.addColorStop(1, '#78350f');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, peg.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawTapeBlade(ox) {
+        if (tape.currentLen < 3) return;
+
+        const sx = ox + player.x;
+        const sy = player.y - camera.y;
+        const tx = ox + tape.tipX;
+        const ty = tape.tipY - camera.y;
+
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const angle = Math.atan2(dy, dx);
+
+        // Visible buckle wobble when stress > 0
+        const wobbleAmp = tape.stress > 0.05 ? tape.stress * 17 * Math.sin(performance.now() * 0.045) : 0;
+        const midX = (sx + tx) * 0.5 - Math.sin(angle) * wobbleAmp;
+        const midY = (sy + ty) * 0.5 + Math.cos(angle) * wobbleAmp;
+
+        ctx.save();
+        let bladeColor = '#facc15';
+        if (tape.stress > 0.35) {
+          bladeColor = tape.stress > 0.72 ? '#ef4444' : '#fb923c';
+        }
+
+        // Steel blade outline + fill
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(midX, midY, tx, ty);
+        ctx.stroke();
+
+        ctx.strokeStyle = bladeColor;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(midX, midY, tx, ty);
+        ctx.stroke();
+
+        // Black measurement tick marks
+        const tickCount = Math.floor(dist / 12);
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 1.4;
+        for (let i = 1; i < tickCount; i++) {
+          const t = i / tickCount;
+          const inv = 1 - t;
+          const bx = inv * inv * sx + 2 * inv * t * midX + t * t * tx;
+          const by = inv * inv * sy + 2 * inv * t * midY + t * t * ty;
+          const tickLen = i % 2 === 0 ? 4.5 : 2.8;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx - Math.sin(angle) * tickLen, by + Math.cos(angle) * tickLen);
+          ctx.stroke();
+        }
+
+        // Silver metal end-hook
+        ctx.translate(tx, ty);
+        ctx.rotate(angle);
+        ctx.fillStyle = tape.hooked ? '#fef08a' : '#cbd5e1';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-2, -6, 6, 12, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (tape.hooked) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 11 + Math.sin(performance.now() * 0.02) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawPlayer(ox) {
+        const x = ox + player.x;
+        const y = player.y - camera.y;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Subtle stress arc around casing when buckling stress builds
+        if (tape.stress > 0.08) {
+          ctx.strokeStyle = tape.stress > 0.72 ? '#ef4444' : '#fb923c';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, player.r + 8, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * tape.stress);
+          ctx.stroke();
+        }
+
+        ctx.rotate(player.angle);
+
+        // Black rubber bumper
+        ctx.fillStyle = '#1c1917';
+        ctx.beginPath();
+        ctx.roundRect(-player.r - 1, -player.r - 1, player.r * 2 + 2, player.r * 2 + 2, 13);
+        ctx.fill();
+
+        // Bright yellow casing body
+        const bodyGrad = ctx.createLinearGradient(-player.r, -player.r, player.r, player.r);
+        bodyGrad.addColorStop(0, '#fde047');
+        bodyGrad.addColorStop(1, '#eab308');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(-player.r + 3, -player.r + 3, player.r * 2 - 6, player.r * 2 - 6, 10);
+        ctx.fill();
+
+        // Top red thumb-lock switch
+        ctx.fillStyle = tape.kinkCooldown > 0 ? '#64748b' : '#ef4444';
+        ctx.beginPath();
+        ctx.roundRect(-7, -player.r - 4, 14, 6, 3);
+        ctx.fill();
+
+        // Expressive peeking character face
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(0, 1, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        const lookX = Math.cos(tape.aimAngle) * 2.4;
+        const lookY = Math.sin(tape.aimAngle) * 2.4;
+        const isPanicking = player.fallingFast || player.panicTimer > 0 || tape.kinkCooldown > 0;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-5, -2, isPanicking ? 4.2 : 3.4, 0, Math.PI * 2);
+        ctx.arc(5, -2, isPanicking ? 4.2 : 3.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-5 + lookX * 0.6, -2 + lookY * 0.6, isPanicking ? 1.5 : 1.9, 0, Math.PI * 2);
+        ctx.arc(5 + lookX * 0.6, -2 + lookY * 0.6, isPanicking ? 1.5 : 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        if (gameWon) {
+          ctx.arc(0, 4, 4.5, 0, Math.PI);
+        } else if (isPanicking) {
+          ctx.ellipse(0, 6, 3.2, 4.2, 0, 0, Math.PI * 2);
+        } else if (tape.stress > 0.5) {
+          ctx.moveTo(-4, 6);
+          ctx.lineTo(4, 6);
+        } else {
+          ctx.arc(0, 4, 3.2, 0.15 * Math.PI, 0.85 * Math.PI);
+        }
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function render() {
+        const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 2 : 0;
+        const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 2 : 0;
+        const ox = worldOffsetX() + shakeX;
+
+        ctx.save();
+        ctx.translate(0, shakeY);
+
+        drawBackground(ox);
+        for (const p of platforms) drawPlatform(p, ox);
+        for (const peg of pegs) drawPeg(peg, ox);
+
+        drawTapeBlade(ox);
+        drawPlayer(ox);
+
+        // Particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(ox + p.x, p.y - camera.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating Texts
+        ctx.font = '700 16px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ox + ft.x, ft.y - camera.y);
+        }
+        ctx.globalAlpha = 1;
+
+        // Confetti
+        for (const c of confetti) {
+          ctx.save();
+          ctx.translate(ox + c.x, c.y - camera.y);
+          ctx.rotate(c.rot);
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 12. MAIN ANIMATION LOOP
+      // =========================================================================
+      let lastTime = 0;
+      function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.033, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = function () {
+        resetGame();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
+```
